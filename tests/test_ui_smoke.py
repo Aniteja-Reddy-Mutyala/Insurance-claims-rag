@@ -39,3 +39,52 @@ def test_search_flow_with_data(env, corpus):
     at2.sidebar.selectbox[0].set_value("analyst").run()
     at2.button[0].click().run()
     assert any("Access denied" in e.value for e in at2.error)
+
+
+def test_analyst_cannot_ingest_and_denial_is_audited(env, tmp_path):
+    at = AppTest.from_file(str(ROOT / "pages/3_Ingestion_Status.py"), default_timeout=30).run()
+    at.sidebar.selectbox[0].set_value("analyst").run()
+    gen = [b for b in at.button if "Generate synthetic data" in b.label][0]
+    gen.click().run()
+    assert any("Access denied" in e.value for e in at.error)
+    assert not (env / "claims_synthetic.csv").exists()  # nothing was written
+    log = (tmp_path / "audit.jsonl").read_text()
+    assert '"action": "ingest"' in log and '"outcome": "denied"' in log
+
+
+def test_role_survives_page_change(env):
+    from src import ui_common  # noqa: F401
+    at = AppTest.from_file(str(ROOT / "app_ui.py"), default_timeout=30).run()
+    at.sidebar.selectbox[0].set_value("auditor").run()
+    assert at.session_state["identity_role"] == "auditor"
+    at.switch_page("pages/2_Audit_Log.py").run()
+    assert at.sidebar.selectbox[0].value == "auditor"
+
+
+def test_empty_query_shows_message(env, corpus):
+    env.mkdir(parents=True)
+    shutil.copy(corpus["dir"] / "claims.db", env / "claims.db")
+    corpus["vs"].save(env / "index")
+    at = AppTest.from_file(str(ROOT / "app_ui.py"), default_timeout=60).run()
+    at.button[0].click().run()
+    assert not at.exception
+    assert any("Enter a question" in w.value for w in at.warning)
+
+
+def test_store_without_index_says_index_missing(env, corpus):
+    env.mkdir(parents=True)
+    shutil.copy(corpus["dir"] / "claims.db", env / "claims.db")
+    at = AppTest.from_file(str(ROOT / "app_ui.py"), default_timeout=30).run()
+    assert not at.exception
+    assert any("index is missing" in w.value for w in at.warning)
+    assert not any("No data yet" in i.value for i in at.info)
+
+
+def test_service_cache_follows_rebuilt_files(env, corpus):
+    from src.service import data_signature
+    env.mkdir(parents=True)
+    before = data_signature(env)
+    shutil.copy(corpus["dir"] / "claims.db", env / "claims.db")
+    corpus["vs"].save(env / "index")
+    assert data_signature(env) != before
+    assert data_signature(env) == data_signature(env)

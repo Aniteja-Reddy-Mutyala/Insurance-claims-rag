@@ -11,7 +11,7 @@ from src.errors import AccessDenied
 ROLES = ("adjuster", "auditor", "analyst")
 
 ACTIONS = {
-    "adjuster": {"search", "view_claim", "view_status"},
+    "adjuster": {"search", "view_claim", "view_status", "ingest"},
     "auditor": {"search", "view_claim", "view_status", "view_audit"},
     "analyst": {"search", "view_claim", "view_status"},
 }
