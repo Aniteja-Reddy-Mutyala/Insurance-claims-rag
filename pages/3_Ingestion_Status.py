@@ -16,17 +16,17 @@ st.title("Data and Ingestion Status")
 st.caption(DISCLAIMER)
 svc, user, role, status = sidebar()
 
+# Ingestion is adjuster-only: gate in code on page load (denial is audited), render nothing else.
+if not svc.authorize(user, role, "ingest"):
+    st.error("Access denied: your role may not view or load ingestion data.")
+    st.stop()
+
 c1, c2, c3 = st.columns(3)
 c1.metric("Claims in store", f"{status['claims']:,}")
 c2.metric("Indexed chunks", f"{status['chunks']:,}")
 c3.metric("Retention (days)", config.retention_days())
 for e in status["errors"]:
     st.error(e)
-can_ingest = "ingest" in rbac.ACTIONS.get(role, ())
-if can_ingest:  # server paths and key hygiene are operator details, not for every role
-    st.caption(f"Data dir: `{config.data_dir()}` | PHI token key: "
-               f"{'DEFAULT DEV KEY (set PHI_TOKEN_KEY)' if config.token_key_is_default() else 'custom'}")
-
 if svc.store:
     try:
         stats = svc.store.stats()
@@ -42,7 +42,7 @@ st.subheader("Load data")
 st.caption("Synthetic data only (fake names/SSNs). For Kaggle datasets use the CLI scripts; see README.")
 n = st.number_input("Synthetic claims", 100, 50000, 5000, step=500)
 if st.button("Generate synthetic data and build index", type="primary"):
-    if not svc.authorize(user, role, "ingest"):
+    if not svc.authorize(user, role, "ingest"):  # defense in depth; the page is already gated above
         st.error("Access denied: your role may not load data.")
     else:
         with st.spinner("Generating, ingesting, de-identifying and indexing..."):

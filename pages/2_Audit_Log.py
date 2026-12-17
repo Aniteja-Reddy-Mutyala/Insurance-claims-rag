@@ -14,6 +14,10 @@ st.title("Audit Log")
 st.caption(DISCLAIMER)
 svc, user, role, status = sidebar()
 
+if not svc.authorize(user, role, "view_audit"):  # audited denial; controls are not rendered for non-auditors
+    st.error("Access denied.")
+    st.stop()
+
 limit = st.slider("Most recent entries", 10, 1000, 200)
 if st.button("Load audit log", type="primary"):
     res = svc.audit_view(user, role, limit)
