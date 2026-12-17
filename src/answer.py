@@ -23,6 +23,36 @@ NO_EVIDENCE = "No matching claims or policy passages were found for your role an
 WITHHELD_MSG = "The generated answer was withheld because it failed the PHI/citation safety check."
 
 
+FOLLOWUP_RE = re.compile(
+    r"\b(?:that|this|the\s+same|same)\s+(?:one|claim)\b|\bthe\s+(?:previous|last|earlier)\b", re.IGNORECASE)
+FOLLOWUP_NOTE = ("Note: this assistant does not keep conversation context, so it cannot tell which claim "
+                 "you mean. Please include the claim ID (e.g. CLM0000123).")
+
+
+def apply_query_guards(question: str, hits: list[Hit]) -> tuple[list[Hit], str]:
+    """Deterministic guards run in code before answering. Returns (hits to present, static notice).
+
+    - A claim ID in the query that no retrieved claim carries is reported as not found, and if none of
+      the requested IDs was found the unrelated claim hits are dropped (policy passages stay).
+    - A context-dependent follow-up with no claim ID gets a note that no context is kept.
+    Never raises."""
+    try:
+        ids = list(dict.fromkeys(i.upper() for i in CLAIM_ID_RE.findall(question or "")))
+        if ids:
+            found = {h.claim_id.upper() for h in hits if h.claim_id}
+            missing = [i for i in ids if i not in found]
+            if not missing:
+                return hits, ""
+            if len(missing) == len(ids):
+                hits = [h for h in hits if not h.claim_id]
+            return hits, f"Claim {', '.join(missing)} was not found."
+        if FOLLOWUP_RE.search(question or ""):
+            return hits, FOLLOWUP_NOTE
+    except Exception:  # noqa: BLE001 - guard must never break answering
+        pass
+    return hits, ""
+
+
 def extractive_answer(hits: list[Hit]) -> str:
     if not hits:
         return NO_EVIDENCE

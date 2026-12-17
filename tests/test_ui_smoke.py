@@ -37,15 +37,15 @@ def test_search_flow_with_data(env, corpus):
     # analyst cannot see the audit log page content
     at2 = AppTest.from_file(str(ROOT / "pages/2_Audit_Log.py"), default_timeout=30).run()
     at2.sidebar.selectbox[0].set_value("analyst").run()
-    at2.button[0].click().run()
+    assert not at2.button  # denied on load: no controls rendered
     assert any("Access denied" in e.value for e in at2.error)
 
 
 def test_analyst_cannot_ingest_and_denial_is_audited(env, tmp_path):
     at = AppTest.from_file(str(ROOT / "pages/3_Ingestion_Status.py"), default_timeout=30).run()
     at.sidebar.selectbox[0].set_value("analyst").run()
-    gen = [b for b in at.button if "Generate synthetic data" in b.label][0]
-    gen.click().run()
+    # The gate denies on page load: no generate button is rendered at all.
+    assert not [b for b in at.button if "Generate synthetic data" in b.label]
     assert any("Access denied" in e.value for e in at.error)
     assert not (env / "claims_synthetic.csv").exists()  # nothing was written
     log = (tmp_path / "audit.jsonl").read_text()

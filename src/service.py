@@ -49,7 +49,10 @@ class ClaimsService:
             res.answer = "Search is unavailable (index missing or unreadable). Rebuild it on the Ingestion page."
             res.trace = [f"retrieval error: {type(e).__name__}"]
             return res
+        hits, notice = answer.apply_query_guards(question, hits)
         gen = answer.generate(question, hits, provider)
+        if notice:
+            gen.answer = f"{notice}\n\n{gen.answer}" if hits else notice
         try:  # last-line PHI scan on whatever we are about to show (fail closed)
             phi.assert_clean(gen.answer)
         except RedactionError:

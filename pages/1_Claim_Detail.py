@@ -15,7 +15,10 @@ svc, user, role, status = sidebar()
 
 if require_data(status):
     cid = st.text_input("Claim ID", placeholder="CLM0000001").strip().upper()
-    if st.button("View claim", type="primary") and cid:
+    if st.button("View claim", type="primary"):
+        if not cid:
+            st.warning("Enter a claim ID.")
+            st.stop()
         res = svc.get_claim(user, role, cid)
         if not res.ok:
             st.error(res.error)
