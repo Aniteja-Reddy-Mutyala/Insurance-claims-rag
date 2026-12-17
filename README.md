@@ -136,6 +136,8 @@ The first three are lexically easy. The paraphrase kind is the honest weak spot 
 
 Paraphrase recall is still weak at 0.304. The dense weight and cosine floor were swept on seed 0 ([docs/FUSION_SWEEP.md](docs/FUSION_SWEEP.md), `scripts/sweep_fusion.py`) and the 0.5 / 0.5 defaults were kept: higher weights lifted paraphrase (weight 1.0: 0.5255) but cost member-token recall (0.9955 at 1.0), so a kind fell below lexical. The cosine floor had no effect anywhere in 0.0-0.6. This is synthetic data only. On 24,500 real Kaggle claims the easy kinds scored 0.996 to 1.0 ([docs/KAGGLE_RUN.md](docs/KAGGLE_RUN.md)).
 
+**Hard suite (opt-in, lexical, free).** The original suite above is saturated: id, attrs and member are templated from the very fields the index holds (1.00), and `para` uses one fixed paraphrase per reason, so changing the seed changes nothing. `python scripts/run_eval.py 5 --hard` runs `src/evaluation_hard.py` (multi-wording paraphrases, typos, abbreviations, two-constraint queries, nonexistent claim IDs) with recall@k, MRR, nDCG@k and precision@k, on a `tune` / `heldout` split that partitions the underlying keys by a stable hash so they never share a key, and writes [docs/RETRIEVAL_EVAL_HARD.md](docs/RETRIEVAL_EVAL_HARD.md). The original `build_cases`/`run_eval` and their numbers are unchanged; the Voyage path has not been run on the hard suite.
+
 ## Project layout
 
 ```
@@ -143,7 +145,7 @@ app_ui.py                 Streamlit search page
 pages/                    Claim_Detail, Audit_Log, Ingestion_Status
 src/                      phi, rbac, audit, retention, claims, synthetic, store, ingest,
                           vectorstore, retriever, answer, service, evaluation, ui_common, config, errors
-scripts/                  generate_synthetic, download_data, build_index, purge_expired, run_eval
+scripts/                  generate_synthetic, download_data, build_index, purge_expired, run_eval (--hard)
 policies/                 plain-language HIPAA/claims reference texts (indexed as `policy`)
 tests/                    pytest suite (offline by default; live tests env-gated)
 docs/                     RETRIEVAL_EVAL.md, KAGGLE_RUN.md
@@ -158,7 +160,7 @@ CLAUDE.md                 conventions and global rules for agents
 - **Redaction is regex plus field-awareness.** Free-text names are only caught when known from the record or after a cue ("Dr.", "Patient", "Name:"). Clinical text can still contain unlisted identifiers; a clinical NER model is needed for production. Over-redaction is accepted over under-redaction.
 - **Dates:** service date is kept in the claim store and shown in full to adjusters/auditors (month only for analysts); under strict Safe Harbor those are identifiers, so analyst-style views are the closest to it.
 - **Lexical retrieval** (the default) is weak on paraphrase (recall@5 0.04 on the paraphrase kind) and unsupported for aggregates. The Voyage dense path is opt-in; on synthetic data it lifts paraphrase recall@5 from 0.04 to 0.30 and overall from 0.76 to 0.83 with no regression on the other kinds (not measured on real data). It sends redacted chunk text and redacted queries to a third party, so it needs a BAA/organization approval before real PHI; query redaction is pattern-based, so a bare name typed into a question is not caught. Reciprocal Rank Fusion was tried as an alternative to the weighted sum and rejected: it lifted paraphrase (up to 0.40 at k0=10) but cut member-token recall to 0.25-0.70 and overall to 0.64-0.77, below lexical ([docs/FUSION_RRF.md](docs/FUSION_RRF.md); code reverted). The `EMBEDDING_MIN_COSINE` floor is inert in 0.0-0.6 on this data (see the sweep), so it is untested as a guard against off-topic queries. The Ingestion page rebuilds lexical-only (it deletes a stale `dense.npz`); rebuild dense with `build_index.py`.
-- **Fusion sweep validation:** the sweep's "held-out" seed 1 produced the same lexical baseline as seed 0, so it is probably not an independent validation. The eval cases need a seed that actually changes them before the weight/cosine choice counts as held-out.
+- **Fusion sweep validation:** the sweep's "held-out" seed 1 produced the same lexical baseline as seed 0, so it is not an independent validation (the original `para` cases ignore the seed). The hard suite's `tune` / `heldout` split (disjoint keys, seed-dependent wording; `docs/RETRIEVAL_EVAL_HARD.md`) is the way to validate a weight/cosine choice; the sweep itself has not been re-run on it.
 - **Audit log:** edits and middle deletions are detected; truncating the tail is not unless `head()` is anchored elsewhere. Single-host file with flock only; not a distributed log.
 - **Encryption at rest** covers the PHI blob only when `PHI_ENCRYPTION_KEY` is set; the index (de-identified), claim amounts/codes and the audit log are plaintext files. Key management and rotation are out of scope.
 - **Kaggle data:** the provider-fraud files are Medicare-style with ICD-9 codes, no denial reasons and no status column (positive reimbursement is mapped to `paid`); the enhanced claims file uses placeholder codes. Only the first 20,000 inpatient claims were indexed in the recorded run. `Test`/`Train` provider fraud labels are not used.
