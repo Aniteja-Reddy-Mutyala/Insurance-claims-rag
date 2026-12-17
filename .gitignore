@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project: PHI-bearing / generated artifacts (never commit)
+data/*
+!data/.gitkeep
+!data/sample_claims.csv
+logs/
+*.db
+*.sqlite
