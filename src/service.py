@@ -49,6 +49,7 @@ class ClaimsService:
             res.answer = "Search is unavailable (index missing or unreadable). Rebuild it on the Ingestion page."
             res.trace = [f"retrieval error: {type(e).__name__}"]
             return res
+        dense_note = getattr(self.vs, "dense_note", "") if self.vs is not None else ""
         hits, notice = answer.apply_query_guards(question, hits)
         gen = answer.generate(question, hits, provider)
         if notice:
@@ -64,7 +65,7 @@ class ClaimsService:
             return res
         res.answer, res.hits, res.citations = gen.answer, hits, ids
         res.provider, res.ok = gen.provider, True
-        res.trace = [f"role={role}", f"hits={len(hits)}", f"provider={gen.provider}"] + ([gen.note] if gen.note else [])
+        res.trace = [f"role={role}", f"hits={len(hits)}", f"provider={gen.provider}"] + ([gen.note] if gen.note else []) + ([dense_note] if dense_note else [])
         return res
 
     def get_claim(self, user: str, role: str, claim_id: str) -> SimpleNamespace:
@@ -117,7 +118,7 @@ def data_signature(data_dir=None) -> tuple:
     from src import config
     d = Path(data_dir) if data_dir else config.data_dir()
     sig = []
-    for rel in ("claims.db", "index/vectors.npz", "index/meta.jsonl"):
+    for rel in ("claims.db", "index/vectors.npz", "index/meta.jsonl", "index/dense.npz"):
         try:
             st = (d / rel).stat()
             sig.append((rel, st.st_mtime_ns, st.st_size))
@@ -143,6 +144,12 @@ def load_service(data_dir=None) -> tuple[ClaimsService, dict]:
         if (d / "index" / "vectors.npz").exists():
             vs = VectorStore.load(d / "index")
             status["index"], status["chunks"] = True, len(vs)
+            from src import embeddings
+            emb = embeddings.get_embedder()  # None unless EMBEDDING_PROVIDER=voyage (no network here)
+            if emb is not None:
+                vs.load_dense(d / "index", emb)
+                status["dense"] = vs.dense is not None
+                status["dense_note"] = vs.dense_note
     except Exception as e:  # noqa: BLE001
         status["errors"].append(f"index: {e}")
     return ClaimsService(store, vs, audit.AuditLog()), status
