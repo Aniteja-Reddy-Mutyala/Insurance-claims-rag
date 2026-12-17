@@ -1,6 +1,8 @@
 """Run the retrieval eval. Usage: python scripts/run_eval.py [K]
 
 Default: lexical eval, writes docs/RETRIEVAL_EVAL.md.
+--hard: opt-in HARD suite (src/evaluation_hard.py), lexical only, free; prints per-kind recall@k / MRR / nDCG@k
+for the tune and heldout splits and writes docs/RETRIEVAL_EVAL_HARD.md. Never touches the other docs.
 EMBEDDING_PROVIDER=voyage (BILLED, needs VOYAGE_API_KEY): embeds the indexed chunks (reusing a fresh
 data/index/dense.npz if present, else building and saving it), evaluates lexical vs. fused on the same
 cases, prints a per-kind before/after table and writes docs/RETRIEVAL_EVAL_VOYAGE.md. It never touches
@@ -69,9 +71,42 @@ def _voyage(k, store, vs, emb):
     print("\n".join(lines))
 
 
+def _hard(k, store, vs, n_per_kind=100, seed=0):
+    from src import evaluation_hard as eh
+    t = time.time()
+    r = eh.run_hard_eval(store, vs, k=k, n_per_kind=n_per_kind, seed=seed)
+    cols = f"| split | kind | n | recall@{k} | MRR | nDCG@{k} | precision@{k} |"
+    lines = ["# Hard retrieval eval (synthetic data, offline, lexical hashed TF-IDF only)", "",
+             f"- claims: {r['n_claims']}, chunks: {len(vs)}, cases: {r['n_cases']}, seed: {seed}, k: {k}, n_per_kind: {n_per_kind}",
+             f"- eval wall time: {time.time() - t:.1f}s",
+             "- `tune` and `heldout` partition the underlying keys (reason x ICD-10, wording, member, claim) by a stable hash,",
+             "  so they never share a key; the original suite (RETRIEVAL_EVAL.md) is unchanged and saturated.",
+             "", cols, "|---|---|---|---|---|---|---|"]
+    for sp in eh.SPLITS:
+        for kind, m in r[sp].items():
+            if kind not in ("by_sub", "negative"):
+                lines.append(f"| {sp} | {kind} | {m['n']} | {m['recall']} | {m['mrr']} | {m['ndcg']} | {m['precision']} |")
+    lines += ["", "Per sub-kind:", "", cols, "|---|---|---|---|---|---|---|"]
+    for sp in eh.SPLITS:
+        for sub, m in r[sp]["by_sub"].items():
+            lines.append(f"| {sp} | {sub} | {m['n']} | {m['recall']} | {m['mrr']} | {m['ndcg']} | {m['precision']} |")
+    lines += ["", "Negative (claim ID that does not exist; relevant = empty):", "",
+              "| split | n | no claim hit via ClaimsService.ask | no claim hit via raw retrieve |", "|---|---|---|---|"]
+    for sp in eh.SPLITS:
+        m = r[sp]["negative"]
+        lines.append(f"| {sp} | {m['n']} | {m['no_hit_rate']} | {m['retriever_no_hit_rate']} |")
+    lines += ["", "Regenerate: `python scripts/run_eval.py 5 --hard`"]
+    (DOCS / "RETRIEVAL_EVAL_HARD.md").write_text("\n".join(lines) + "\n")
+    print("\n".join(lines))
+
+
 if __name__ == "__main__":
-    k = int(sys.argv[1]) if len(sys.argv) > 1 else 5
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    k = int(args[0]) if args else 5
     store, vs = ClaimStore(), VectorStore.load(ingest.index_dir())
+    if "--hard" in sys.argv:
+        _hard(k, store, vs)
+        sys.exit(0)
     emb = embeddings.get_embedder()
     if emb is None:
         _lexical(k, store, vs)
