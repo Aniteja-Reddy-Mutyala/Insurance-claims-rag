@@ -28,7 +28,10 @@ if require_data(status):
     doc_opts = list(rbac.allowed_doc_types(role))
     f_docs = st.multiselect("Document types", doc_opts, default=doc_opts,
                             help="Limited to what your role may retrieve.")
-    if st.button("Search", type="primary") and q.strip():
+    clicked = st.button("Search", type="primary")
+    if clicked and not q.strip():
+        st.warning("Enter a question first.")
+    if clicked and q.strip():
         filters = {"status": f_status, "payer": f_payer.strip(), "doc_type": f_docs}
         if f_year.strip().isdigit():
             filters["year"] = int(f_year)

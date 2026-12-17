@@ -23,6 +23,15 @@ class ClaimsService:
         except AuditUnavailable:
             return False
 
+    def authorize(self, user: str, role: str, action: str) -> bool:
+        """Role check for actions that live outside the service (e.g. ingestion). Denials are audited."""
+        try:
+            rbac.require(role, action)
+            return True
+        except AccessDenied:
+            self._audit(user, str(role), action, "denied")
+            return False
+
     def ask(self, user: str, role: str, question: str, filters: dict | None = None, k: int = 5,
             provider: str | None = None) -> SimpleNamespace:
         res = SimpleNamespace(answer="", citations=[], hits=[], ok=False, provider="none", trace=[])
@@ -96,6 +105,22 @@ class ClaimsService:
         except AuditUnavailable as e:
             res.error = str(e)
         return res
+
+
+def data_signature(data_dir=None) -> tuple:
+    """(mtime_ns, size) of the store and index files. Changes whenever data is rebuilt outside the UI,
+    so a cached service keyed on it never goes stale. Never raises."""
+    from pathlib import Path
+    from src import config
+    d = Path(data_dir) if data_dir else config.data_dir()
+    sig = []
+    for rel in ("claims.db", "index/vectors.npz", "index/meta.jsonl"):
+        try:
+            st = (d / rel).stat()
+            sig.append((rel, st.st_mtime_ns, st.st_size))
+        except OSError:
+            sig.append((rel, None, None))
+    return tuple(sig)
 
 
 def load_service(data_dir=None) -> tuple[ClaimsService, dict]:

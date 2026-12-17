@@ -99,3 +99,14 @@ def test_retrieval_recall_on_synthetic(corpus):
 def test_live_anthropic_answer(corpus):
     r = corpus["service"].ask("u", "auditor", "which claims were denied for prior authorization?", provider="anthropic")
     assert r.ok and r.provider in ("anthropic", "extractive")
+
+
+def test_authorize_denies_ingest_for_non_adjusters_and_audits(tmp_path):
+    from src import audit
+    from src.service import ClaimsService
+    svc = ClaimsService(None, None, audit.AuditLog(tmp_path / "a.jsonl"))
+    assert svc.authorize("u", "adjuster", "ingest") is True
+    assert svc.authorize("u", "analyst", "ingest") is False
+    assert svc.authorize("u", "auditor", "ingest") is False
+    assert svc.authorize("u", "intern", "ingest") is False  # unknown role fails closed
+    assert (tmp_path / "a.jsonl").read_text().count('"outcome": "denied"') == 3
