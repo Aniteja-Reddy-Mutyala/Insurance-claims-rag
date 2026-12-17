@@ -126,7 +126,15 @@ Recall@5 on the 5,000-claim synthetic set, seed 0, 400 cases ([docs/RETRIEVAL_EV
 | member token | 1.00 |
 | para (paraphrased denial reason + ICD-10) | 0.04 |
 
-The first three are lexically easy. The paraphrase kind is the honest weak spot of a lexical embedder; a dense embedder would be the next experiment and should be adopted only if it beats these numbers on held-out cases. On 24,500 real Kaggle claims the easy kinds scored 0.996 to 1.0 ([docs/KAGGLE_RUN.md](docs/KAGGLE_RUN.md)).
+The first three are lexically easy. The paraphrase kind is the honest weak spot of a lexical embedder. With the opt-in Voyage fusion (`voyage-3.5-lite`, dense weight 0.5, min cosine 0.5, same cases; [docs/RETRIEVAL_EVAL_VOYAGE.md](docs/RETRIEVAL_EVAL_VOYAGE.md)) nothing regressed and paraphrase improved:
+
+| kind | lexical | lexical + Voyage |
+|---|---|---|
+| id / attrs / member | 1.00 | 1.00 |
+| para | 0.0425 | 0.304 |
+| overall | 0.7606 | 0.826 |
+
+Paraphrase recall is still weak at 0.304, and the weight and cosine floor are uncalibrated. This is synthetic data only. On 24,500 real Kaggle claims the easy kinds scored 0.996 to 1.0 ([docs/KAGGLE_RUN.md](docs/KAGGLE_RUN.md)).
 
 ## Project layout
 
@@ -149,7 +157,7 @@ CLAUDE.md                 conventions and global rules for agents
 - **Not a compliance certification.** No SSO/authentication (the role selector is a demo), no TLS, no per-user data scoping (an adjuster sees any claim, not only assigned ones), no break-glass flow, no BAA tooling.
 - **Redaction is regex plus field-awareness.** Free-text names are only caught when known from the record or after a cue ("Dr.", "Patient", "Name:"). Clinical text can still contain unlisted identifiers; a clinical NER model is needed for production. Over-redaction is accepted over under-redaction.
 - **Dates:** service date is kept in the claim store and shown in full to adjusters/auditors (month only for analysts); under strict Safe Harbor those are identifiers, so analyst-style views are the closest to it.
-- **Lexical retrieval** (the default) is weak on paraphrase (recall@5 0.04 on the paraphrase kind) and unsupported for aggregates. The Voyage dense path is opt-in and its real gain is not yet measured here (no billed run recorded). It sends redacted chunk text and redacted queries to a third party, so it needs a BAA/organization approval before real PHI; query redaction is pattern-based, so a bare name typed into a question is not caught. The `EMBEDDING_MIN_COSINE` default is uncalibrated. The Ingestion page rebuilds lexical-only (it deletes a stale `dense.npz`); rebuild dense with `build_index.py`.
+- **Lexical retrieval** (the default) is weak on paraphrase (recall@5 0.04 on the paraphrase kind) and unsupported for aggregates. The Voyage dense path is opt-in; on synthetic data it lifts paraphrase recall@5 from 0.04 to 0.30 and overall from 0.76 to 0.83 with no regression on the other kinds (not measured on real data). It sends redacted chunk text and redacted queries to a third party, so it needs a BAA/organization approval before real PHI; query redaction is pattern-based, so a bare name typed into a question is not caught. The `EMBEDDING_MIN_COSINE` default is uncalibrated. The Ingestion page rebuilds lexical-only (it deletes a stale `dense.npz`); rebuild dense with `build_index.py`.
 - **Audit log:** edits and middle deletions are detected; truncating the tail is not unless `head()` is anchored elsewhere. Single-host file with flock only; not a distributed log.
 - **Encryption at rest** covers the PHI blob only when `PHI_ENCRYPTION_KEY` is set; the index (de-identified), claim amounts/codes and the audit log are plaintext files. Key management and rotation are out of scope.
 - **Kaggle data:** the provider-fraud files are Medicare-style with ICD-9 codes, no denial reasons and no status column (positive reimbursement is mapped to `paid`); the enhanced claims file uses placeholder codes. Only the first 20,000 inpatient claims were indexed in the recorded run. `Test`/`Train` provider fraud labels are not used.
