@@ -40,14 +40,15 @@ def retrieve(vs: VectorStore | None, query: str, role: str, filters: dict | None
         f["doc_type"] = list(allowed)
     if not f["doc_type"]:
         return []
+    qvec = vs.query_vector(query)  # None unless the opt-in dense layer is loaded and the call succeeds
     hits: list[Hit] = []
     seen: set[tuple] = set()
     ids = [i.upper() for i in CLAIM_ID_RE.findall(query)]
     if ids:
-        for s, m in vs.search(query, k=k, filters={**f, "claim_id": ids}):
+        for s, m in vs.search(query, k=k, filters={**f, "claim_id": ids}, qvec=qvec):
             hits.append(_hit(s + 1.0, m))
             seen.add((m["claim_id"], m["doc_type"], m["text"]))
-    for s, m in vs.search(query, k=k, filters=f):
+    for s, m in vs.search(query, k=k, filters=f, qvec=qvec):
         key = (m["claim_id"], m["doc_type"], m["text"])
         if key not in seen:
             hits.append(_hit(s, m))

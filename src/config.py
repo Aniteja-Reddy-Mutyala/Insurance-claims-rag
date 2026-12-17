@@ -47,3 +47,42 @@ def llm_timeout() -> float:
         return v if v > 0 else 60.0
     except ValueError:
         return 60.0
+
+
+# ---- optional dense embeddings (opt-in; default is the free local TF-IDF path) ----
+def embedding_provider() -> str:
+    return os.environ.get("EMBEDDING_PROVIDER", "").strip().lower() or "tfidf"
+
+
+def voyage_model() -> str:
+    return os.environ.get("VOYAGE_MODEL", "").strip() or "voyage-3.5-lite"
+
+
+def voyage_url() -> str:
+    return os.environ.get("VOYAGE_API_URL", "").strip() or "https://api.voyageai.com/v1/embeddings"
+
+
+def embedding_timeout() -> float:
+    try:
+        v = float(os.environ.get("EMBEDDING_REQUEST_TIMEOUT", "30"))
+        return v if v > 0 else 30.0
+    except ValueError:
+        return 30.0
+
+
+def embedding_dense_weight() -> float:
+    """Weight of the (min-max normalised) dense score added to the max-normalised lexical score."""
+    try:
+        v = float(os.environ.get("EMBEDDING_DENSE_WEIGHT", "0.5"))
+        return v if v >= 0 else 0.5
+    except ValueError:
+        return 0.5
+
+
+def embedding_min_cosine() -> float:
+    """A chunk with zero lexical overlap is only a candidate if its cosine reaches this floor
+    (keeps off-topic queries returning no evidence). UNCALIBRATED default: tune on real queries."""
+    try:
+        return float(os.environ.get("EMBEDDING_MIN_COSINE", "0.5"))
+    except ValueError:
+        return 0.5

@@ -22,7 +22,7 @@ class IndexUnavailable(InsuranceRagError):
 
 
 class EmbeddingUnavailable(InsuranceRagError):
-    """Embedding provider failed."""
+    """Embedding provider (Voyage) failed: no key, timeout, HTTP error or bad response. Callers fall back to lexical."""
 
 
 class LLMUnavailable(InsuranceRagError):
