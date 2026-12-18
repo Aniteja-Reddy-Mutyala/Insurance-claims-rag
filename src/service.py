@@ -50,7 +50,7 @@ class ClaimsService:
             res.trace = [f"retrieval error: {type(e).__name__}"]
             return res
         dense_note = getattr(self.vs, "dense_note", "") if self.vs is not None else ""
-        hits, notice = answer.apply_query_guards(question, hits)
+        hits, notice = answer.apply_query_guards(question, hits, filters, role)
         gen = answer.generate(question, hits, provider)
         if notice:
             gen.answer = f"{notice}\n\n{gen.answer}" if hits else notice
