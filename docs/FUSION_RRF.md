@@ -1,5 +1,7 @@
 # Fusion comparison: weighted vs RRF (synthetic, seed 0)
 
+> **Stale baseline:** this was measured on the synthetic notes before the #13 fix. The data was regenerated afterward (lexical default: para 0.008, overall 0.752), so the lexical column and every delta below predate it. Re-run `scripts/run_eval.py 5` with `EMBEDDING_PROVIDER=voyage` after rebuilding `dense.npz` to refresh.
+
 - k: 5; claims: 5000; cases: 400; min cosine 0.5 (inert on this data).
 - RRF: `1/(k0+rank_lex) + 1/(k0+rank_dense)` over role/filter-allowed rows; rows with lexical score 0 get no lexical term; ties share a rank; the claim-ID boost is applied after fusion, unchanged.
 - Eval seeds 0 and 1 produce the SAME `para` cases (all qualifying reason/ICD-10 keys are used), and other kinds only partly differ, so there is no held-out claim here; this is a single-seed comparison.

@@ -1,5 +1,6 @@
 """Shared Streamlit helpers (sidebar identity/role, cached service). Presentation only."""
 import os
+import re
 
 import streamlit as st
 
@@ -32,6 +33,14 @@ cached_service.clear = _cached_service.clear  # type: ignore[attr-defined]  # ca
 def esc(text: str) -> str:
     """Streamlit markdown treats $...$ as math; amounts are everywhere."""
     return text.replace("$", "\\$")
+
+
+_HEADING_RE = re.compile(r"(?m)(^|(?<=\] ))[ \t]*#{1,6}[ \t]+")
+
+
+def display_text(text: str) -> str:
+    """Passage text for markdown display: no heading markup (a '# ' would render as a giant H1), $ escaped."""
+    return esc(_HEADING_RE.sub(r"\1", text))
 
 
 def sidebar() -> tuple[ClaimsService, str, str, dict]:

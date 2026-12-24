@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import streamlit as st  # noqa: E402
 
 from src import rbac  # noqa: E402
-from src.ui_common import DISCLAIMER, esc, require_data, sidebar  # noqa: E402
+from src.ui_common import DISCLAIMER, display_text, require_data, sidebar  # noqa: E402
 
 st.set_page_config(page_title="Insurance Claims RAG", page_icon="🏥", layout="wide")
 st.title("Insurance Claims Search")
@@ -38,12 +38,14 @@ if require_data(status):
         with st.spinner("Searching..."):
             res = svc.ask(user, role, q, filters, k)
         st.subheader("Answer")
-        st.markdown(esc(res.answer))
+        st.markdown(display_text(res.answer))
         if res.citations:
             st.caption("Cited claims: " + ", ".join(res.citations))
         with st.expander(f"Evidence ({len(res.hits)} passages)"):
+            st.caption("Passages are ranked by score, except claims whose ID appears in your question, "
+                       "which are listed first.")
             for h in res.hits:
                 label = h.claim_id or f"policy: {h.source}"
-                st.markdown(f"**{label}** ({h.doc_type}, score {h.score:.2f})  \n{esc(h.text)}")
+                st.markdown(f"**{label}** ({h.doc_type}, score {h.score:.2f})  \n{display_text(h.text)}")
         with st.expander("Trace"):
             st.write(res.trace)

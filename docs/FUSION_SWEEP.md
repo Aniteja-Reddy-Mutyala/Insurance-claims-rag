@@ -1,5 +1,7 @@
 # Fusion sweep (synthetic, 5,000 claims; tuned on seed 0, validated on held-out seed 1)
 
+> **Stale baseline:** this was measured on the synthetic notes before the #13 fix. The data was regenerated afterward (lexical default: para 0.008, overall 0.752), so the lexical column and every delta below predate it. Re-run `scripts/run_eval.py 5` with `EMBEDDING_PROVIDER=voyage` after rebuilding `dense.npz` to refresh.
+
 - k: 5; lexical baseline seed 0: id 1.0, attrs 1.0, member 1.0, para 0.0425, overall 0.7606
 
 | weight | min cosine | id | attrs | member | para | overall | no kind below lexical |

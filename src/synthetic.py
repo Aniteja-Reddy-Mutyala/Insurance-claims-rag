@@ -28,14 +28,69 @@ DENIALS = ["Prior authorization missing", "Service not covered under plan", "Dup
            "Out-of-network provider", "Timely filing limit exceeded", "Medical necessity not established",
            "Coordination of benefits required", "Incorrect diagnosis/procedure pairing"]
 NOTE_TEMPLATES = [
-    "Spoke with {name} at {phone} regarding the {topic}. Callback requested.",
+    "Spoke with {name} at {phone} regarding {topic}. Callback requested.",
     "Patient {name} (DOB {dob}) reports {topic}; mailed letter to {address}.",
     "Provider office confirmed {topic}. Member ID {mid} verified. Email sent to {email}.",
     "Reviewed records for {name}; {topic}. SSN {ssn} matched enrollment file.",
-    "Appeal received on {date}. {topic}. No further action pending.",
+    "Appeal received on {date}. {Topic}. No further action pending.",
 ]
+# Index of the appeal template: only meaningful on denied claims (see _note_for).
+_APPEAL_TEMPLATE = 4
+_NON_APPEAL_FALLBACK = "Follow-up logged on {date}. {Topic}. No further action pending."
+# Legacy draw list: kept only so the RNG draw count/order is unchanged (its length is 6).
 TOPICS = ["prior authorization status", "a billing discrepancy", "a denied imaging service",
           "an out-of-network referral", "a duplicate submission", "coverage questions after surgery"]
+# Topics are article-complete noun phrases, so templates never add their own article.
+DENIED_TOPICS = {
+    "Prior authorization missing": ["a denial for missing prior authorization", "the prior authorization denial",
+                                     "a prior authorization requirement not met", "a denied service lacking prior authorization",
+                                     "the missing prior authorization", "a denial pending prior authorization"],
+    "Service not covered under plan": ["a denial because the service is not covered under the plan",
+                                       "a non-covered service denial", "a denied service excluded by the plan",
+                                       "the plan exclusion", "a denial for a non-covered benefit",
+                                       "a service not covered by the plan"],
+    "Duplicate claim submitted": ["a duplicate submission", "a denied duplicate claim",
+                                  "a duplicate claim denial", "a claim already submitted earlier",
+                                  "the duplicate submission", "a denial for a duplicate claim"],
+    "Out-of-network provider": ["an out-of-network provider denial", "a denial for an out-of-network provider",
+                                "an out-of-network denial", "a provider outside the plan network",
+                                "the out-of-network status", "a denied out-of-network service"],
+    "Timely filing limit exceeded": ["a timely filing denial", "a claim filed past the filing limit",
+                                     "a denial for exceeding the timely filing limit", "the late submission",
+                                     "the timely filing limit", "a denied late-filed claim"],
+    "Medical necessity not established": ["a medical necessity denial", "a denial for unestablished medical necessity",
+                                          "a denied service lacking medical necessity", "the medical necessity review",
+                                          "the medical necessity question", "a denial pending clinical justification"],
+    "Coordination of benefits required": ["a coordination of benefits denial", "a denial pending coordination of benefits",
+                                          "the coordination of benefits requirement", "another payer's primary coverage",
+                                          "a denied claim needing coordination of benefits", "the other insurer's coverage"],
+    "Incorrect diagnosis/procedure pairing": ["a diagnosis and procedure mismatch denial",
+                                              "a denial for an incorrect diagnosis and procedure pairing",
+                                              "a denied claim with a mismatched procedure code",
+                                              "the diagnosis and procedure coding error",
+                                              "the incorrect code pairing", "a coding mismatch denial"],
+}
+_GENERIC_DENIED = ["a denied claim", "the claim denial", "a denied service", "the denial", "a denial on this claim",
+                   "the denied claim"]
+NEUTRAL_TOPICS = {
+    "paid": ["prior authorization status", "a billing discrepancy", "an out-of-network referral",
+             "coverage questions after surgery", "the payment timeline", "the paid amount"],
+    "pending": ["prior authorization status", "a billing discrepancy", "an out-of-network referral",
+                "coverage questions after surgery", "the claim still under review", "the pending status"],
+}
+
+
+def _note_for(status: str, denial: str, template_idx: int, topic_idx: int) -> tuple[str, str]:
+    """Pick (template, topic) consistent with the structured fields, from already-drawn indexes only
+    (no extra RNG draws, so structured columns stay byte-identical for a given seed)."""
+    if status == "denied":
+        pool = DENIED_TOPICS.get(denial, _GENERIC_DENIED)
+        return NOTE_TEMPLATES[template_idx], pool[topic_idx % len(pool)]
+    pool = NEUTRAL_TOPICS.get(status, NEUTRAL_TOPICS["pending"])
+    tmpl = _NON_APPEAL_FALLBACK if template_idx == _APPEAL_TEMPLATE else NOTE_TEMPLATES[template_idx]
+    return tmpl, pool[topic_idx % len(pool)]
+
+
 CSV_COLUMNS = ["claim_id", "member_id", "member_name", "dob", "ssn", "phone", "email", "address",
                "provider_id", "provider_name", "payer", "service_date", "icd10", "cpt",
                "billed_amount", "allowed_amount", "paid_amount", "status", "denial_reason", "adjuster_notes"]
@@ -70,9 +125,14 @@ def generate_rows(n: int = 5000, seed: int = 42, n_members: int | None = None) -
         paid = round(allowed * 0.8, 2) if status == "paid" else 0.0
         note = ""
         if rng.random() < 0.6:
-            note = rng.choice(NOTE_TEMPLATES).format(
+            # Same two draws as before (template, topic); only the text is derived from status/denial.
+            template_idx = NOTE_TEMPLATES.index(rng.choice(NOTE_TEMPLATES))
+            topic_idx = TOPICS.index(rng.choice(TOPICS))
+            tmpl, topic = _note_for(status, denial, template_idx, topic_idx)
+            note = tmpl.format(
                 name=m["name"], phone=m["phone"], dob=m["dob"].strftime("%m/%d/%Y"), address=m["address"],
-                mid=m["member_id"], email=m["email"], ssn=m["ssn"], topic=rng.choice(TOPICS),
+                mid=m["member_id"], email=m["email"], ssn=m["ssn"], topic=topic,
+                Topic=topic[:1].upper() + topic[1:],
                 date=(svc + timedelta(days=30)).isoformat())
         rows.append({
             "claim_id": f"CLM{i + 1:07d}", "member_id": m["member_id"], "member_name": m["name"],
